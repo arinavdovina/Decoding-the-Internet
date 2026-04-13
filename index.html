@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radar Battleship: Gen Z Decoder</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-green: #0f0;
+            --dark-green: #002200;
+            --glass-bg: rgba(10, 40, 20, 0.4);
+            --glass-border: rgba(0, 255, 0, 0.3);
+            --text-glow: 0 0 5px var(--neon-green);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: #000;
+            color: var(--neon-green);
+            font-family: 'Share Tech Mono', monospace;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Radar Background Animation */
+        .radar-bg {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 150vw;
+            height: 150vw;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: 
+                repeating-radial-gradient(transparent 0, transparent 48px, rgba(0,255,0,0.1) 49px, rgba(0,255,0,0.1) 50px),
+                repeating-linear-gradient(transparent 0, transparent 48px, rgba(0,255,0,0.1) 49px, rgba(0,255,0,0.1) 50px),
+                repeating-linear-gradient(90deg, transparent 0, transparent 48px, rgba(0,255,0,0.1) 49px, rgba(0,255,0,0.1) 50px);
+            z-index: -2;
+        }
+
+        .radar-sweep {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 150vw;
+            height: 150vw;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 70%, rgba(0,255,0,0.1) 95%, rgba(0,255,0,0.6) 100%);
+            animation: spin 4s linear infinite;
+            z-index: -1;
+        }
+
+        @keyframes spin {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        /* Typography & Header */
+        h1 {
+            margin: 20px 0 10px 0;
+            text-align: center;
+            text-shadow: var(--text-glow);
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+        }
+        
+        .status-bar {
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            text-shadow: var(--text-glow);
+        }
+
+        /* Glassmorphism Containers */
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid var(--glass-border);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.7), inset 0 0 15px rgba(0,255,0,0.1);
+        }
+
+        .game-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 30px;
+            padding: 20px;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        .board-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 15px;
+            flex: 1;
+            min-width: 300px;
+        }
+
+        .board-container h2 {
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+        }
+
+        /* The Grid */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 2px;
+            background: rgba(0, 50, 0, 0.3);
+            border: 2px solid var(--neon-green);
+            padding: 2px;
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 1;
+            position: relative;
+        }
+
+        .cell {
+            background: rgba(0, 30, 0, 0.6);
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            transition: all 0.2s ease;
+        }
+
+        .enemy-board .cell {
+            cursor: crosshair;
+        }
+
+        .enemy-board .cell:hover {
+            background: rgba(0, 255, 0, 0.3);
+            box-shadow: 0 0 10px var(--neon-green);
+        }
+
+        /* Game States */
+        .cell.ship { background: rgba(0, 150, 255, 0.4); } /* Visible only to player */
+        .cell.hit { 
+            background: rgba(255, 0, 0, 0.6); 
+            border-color: red;
+            box-shadow: inset 0 0 10px red;
+            cursor: not-allowed;
+        }
+        .cell.miss { 
+            background: rgba(255, 255, 255, 0.2); 
+            border-color: #fff;
+            cursor: not-allowed;
+        }
+        
+        .overlay-block {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            z-index: 10;
+        }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .modal-box {
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+        }
+
+        .modal-box h2 {
+            margin-bottom: 20px;
+            font-size: 1.4rem;
+            line-height: 1.4;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        @media(min-width: 500px) {
+            .options-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        button {
+            background: rgba(0, 40, 0, 0.8);
+            color: var(--neon-green);
+            border: 1px solid var(--neon-green);
+            padding: 12px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-shadow: var(--text-glow);
+        }
+
+        button:hover {
+            background: var(--neon-green);
+            color: #000;
+            box-shadow: 0 0 15px var(--neon-green);
+        }
+
+        #sys-msg {
+            margin-top: 15px;
+            height: 20px;
+            color: #ffaa00;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="radar-bg"></div>
+    <div class="radar-sweep"></div>
+
+    <h1>INTERNET DECODER : RADAR BATTLESHIP</h1>
+    <div class="status-bar" id="status-text">Target an enemy sector to intercept data.</div>
+
+    <div class="game-wrapper">
+        <div class="board-container glass">
+            <h2>ALLY FLEET</h2>
+            <div class="board" id="player-board"></div>
+        </div>
+
+        <div class="board-container glass">
+            <h2>ENEMY RADAR</h2>
+            <div class="board enemy-board" id="computer-board">
+                <div class="overlay-block" id="enemy-overlay"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="quiz-modal">
+        <div class="modal-box glass">
+            <h2 id="question-text">Interception Question...</h2>
+            <div class="options-grid" id="options-container"></div>
+            <div id="sys-msg"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="end-modal">
+        <div class="modal-box glass">
+            <h2 id="end-title">Game Over</h2>
+            <p id="end-text" style="margin-bottom: 20px;"></p>
+            <button onclick="location.reload()">REBOOT SYSTEM</button>
+        </div>
+    </div>
+
+<script>
+    // --- DATABASE: 50 Gen Z Slang terms defined at CEFR A2 level ---
+    const rawQuestions = [
+        ["What does 'rizz' mean?", "Charisma or charm", "A type of food", "A fast car", "Being angry", 0],
+        ["What does 'gyatt' mean?", "Wow! (big surprise)", "Goodbye", "A pet animal", "A computer error", 0],
+        ["What does 'skibidi' mean?", "Bad, crazy or nonsense", "Very smart", "A type of dance", "A beautiful day", 0],
+        ["What does 'cap' mean?", "A lie", "A warm hat", "The truth", "A fast run", 0],
+        ["What does 'no cap' mean?", "The truth (not lying)", "I forgot my hat", "It is raining", "I am sleeping", 0],
+        ["What does 'sigma' mean?", "A cool, independent person", "A loud person", "A school teacher", "A sick feeling", 0],
+        ["What does 'bet' mean?", "Yes / I agree", "I don't know", "Stop talking", "Maybe later", 0],
+        ["What does 'sus' mean?", "Suspicious or weird", "Very sweet", "Fast", "Happy", 0],
+        ["What does 'ohio' mean (in slang)?", "A strange or weird place", "A great vacation", "A tasty fruit", "A new song", 0],
+        ["What does 'ghost' mean (as an action)?", "To stop talking to someone suddenly", "To wear white clothes", "To scare friends", "To sleep all day", 0],
+        ["What does 'salty' mean?", "Angry or upset", "Too much sugar", "Very tired", "Happy and jumping", 0],
+        ["What does 'tea' mean?", "Gossip or secrets", "A hot day", "A boring story", "A long journey", 0],
+        ["What does 'flex' mean?", "To show off your money or skills", "To bend a stick", "To run away", "To cry", 0],
+        ["What does 'fomo' mean?", "Fear of missing out on fun", "Finding old money", "Feeling okay", "Fast moving cars", 0],
+        ["What does 'goat' mean?", "The greatest of all time (the best)", "An animal that eats grass", "A bad mistake", "A funny joke", 0],
+        ["What does 'lowkey' mean?", "Secretly or a little bit", "A lost key", "A loud noise", "Very high up", 0],
+        ["What does 'highkey' mean?", "Very much or obviously", "A musical note", "A secret", "A small problem", 0],
+        ["What does 'lit' mean?", "Very fun and exciting", "A dark room", "A boring book", "A broken phone", 0],
+        ["What does 'mid' mean?", "Not very good / boring", "The middle of the day", "A great movie", "Very exciting", 0],
+        ["What does 'pov' mean?", "How you see things (Point of View)", "A type of game", "A bad feeling", "A new friend", 0],
+        ["What does 'simp' mean?", "Someone who tries too hard to be liked", "A simple math problem", "A very cool guy", "A fast runner", 0],
+        ["What does 'slay' mean?", "To do a very good job", "To sleep early", "To eat fast", "To walk slowly", 0],
+        ["What does 'W' mean?", "A win or a good thing", "Water", "A bad day", "Wrong", 0],
+        ["What does 'L' mean?", "A loss or a bad thing", "Love", "Large", "Laughing", 0],
+        ["What does 'yeet' mean?", "To throw something far", "To catch a ball", "To jump high", "To sit down", 0],
+        ["What does 'bussin' mean?", "Very delicious food", "A big bus", "A busy street", "A loud noise", 0],
+        ["What does 'cringe' mean?", "Making you feel embarrassed", "A big smile", "A cool dance", "A delicious drink", 0],
+        ["What does 'drip' mean?", "Very cool clothes", "Water falling", "A slow song", "A bad mistake", 0],
+        ["What does 'npc' mean?", "A person who acts like a robot (boring)", "A new computer", "A smart teacher", "A crazy driver", 0],
+        ["What does 'rent-free' mean?", "Thinking about something all the time", "A free house", "No money", "A short holiday", 0],
+        ["What does 'touch grass' mean?", "Go outside and relax", "Cut the garden", "Play football", "Stay in your room", 0],
+        ["What does 'vibe' mean?", "A feeling or mood", "A phone sound", "A strong wind", "A fast car", 0],
+        ["What does 'let him cook' mean?", "Let him finish his work / idea", "Help him make food", "Tell him to stop", "Buy him a meal", 0],
+        ["What does 'woke' mean?", "Knowing about social problems", "Waking up early", "Feeling very tired", "Sleeping well", 0],
+        ["What does 'ratio' mean?", "When more people disagree than agree with you", "A math test", "A good joke", "A radio station", 0],
+        ["What does 'bruh' mean?", "A word used when you are surprised or annoyed", "A brother", "A nice greeting", "A smart idea", 0],
+        ["What does 'stan' mean?", "A very big fan", "A man's name", "To stand up", "A bad enemy", 0],
+        ["What does 'based' mean?", "Being yourself and not caring what others think", "A bad person", "A boring place", "A strict rule", 0],
+        ["What does 'cheugy' mean?", "Old-fashioned / not cool anymore", "Very tasty", "A new trend", "A loud party", 0],
+        ["What does 'delulu' mean?", "Believing things that are not true (delusional)", "A sweet dessert", "A sad feeling", "A clever idea", 0],
+        ["What does 'era' mean?", "A specific time in your life (e.g., 'happy era')", "An error", "A long book", "A fast run", 0],
+        ["What does 'ick' mean?", "Something that makes you stop liking a person", "A sick bug", "A cool trick", "A happy memory", 0],
+        ["What does 'main character' mean?", "The most important person", "A background actor", "A bad guy", "A lost tourist", 0],
+        ["What does 'opp' mean?", "An enemy", "An opportunity", "A good friend", "An old song", 0],
+        ["What does 'periodt' mean?", "End of the conversation!", "A school class", "A question", "A long wait", 0],
+        ["What does 'slaps' mean?", "Is very, very good (usually music)", "Hitting someone", "A bad noise", "A slow walk", 0],
+        ["What does 'valid' mean?", "Makes sense / I understand", "A wrong answer", "A broken machine", "A sick person", 0],
+        ["What does 'zesty' mean?", "Very active, fun, or energetic", "Sleeping", "A boring day", "A dark color", 0],
+        ["What does 'fam' mean?", "Close friends or family", "A famous person", "A farmer", "A long trip", 0],
+        ["What does 'rn' mean?", "Right now", "Running", "Rain", "Reading", 0]
+    ];
+
+    // Format questions
+    let questionPool = rawQuestions.map(q => ({
+        q: q[0],
+        options: [q[1], q[2], q[3], q[4]],
+        a: q[5]
+    }));
+
+    // --- UTILS ---
+    // Fisher-Yates Shuffle
+    function shuffle(array) {
+        let currentIndex = array.length, randomIndex;
+        while (currentIndex !== 0) {
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex--;
+            [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+        }
+        return array;
+    }
+
+    // --- GAME LOGIC ---
+    const GRID_SIZE = 10;
+    const SHIPS = [5, 4, 3, 3, 2]; // Standard battleship lengths
+    
+    // 0 = water, 1 = ship, 2 = miss, 3 = hit
+    let playerBoard = Array.from({length: GRID_SIZE}, () => Array(GRID_SIZE).fill(0));
+    let computerBoard = Array.from({length: GRID_SIZE}, () => Array(GRID_SIZE).fill(0));
+    
+    let playerShipsSunk = 0;
+    let computerShipsSunk = 0;
+    let isPlayerTurn = true;
+    let targetCoords = null; // Stores where player wants to shoot
+
+    function initGame() {
+        // Shuffle pool at start
+        shuffle(questionPool);
+        
+        placeShipsRandomly(playerBoard);
+        placeShipsRandomly(computerBoard);
+        
+        renderBoard('player-board', playerBoard, true);
+        renderBoard('computer-board', computerBoard, false);
+    }
+
+    function placeShipsRandomly(board) {
+        for (let len of SHIPS) {
+            let placed = false;
+            while (!placed) {
+                let isHorizontal = Math.random() > 0.5;
+                let x = Math.floor(Math.random() * (isHorizontal ? GRID_SIZE - len + 1 : GRID_SIZE));
+                let y = Math.floor(Math.random() * (isHorizontal ? GRID_SIZE : GRID_SIZE - len + 1));
+                
+                let canPlace = true;
+                for (let i = 0; i < len; i++) {
+                    let checkX = isHorizontal ? x + i : x;
+                    let checkY = isHorizontal ? y : y + i;
+                    if (board[checkY][checkX] !== 0) {
+                        canPlace = false;
+                        break;
+                    }
+                }
+                
+                if (canPlace) {
+                    for (let i = 0; i < len; i++) {
+                        let placeX = isHorizontal ? x + i : x;
+                        let placeY = isHorizontal ? y : y + i;
+                        board[placeY][placeX] = 1; // Mark as ship
+                    }
+                    placed = true;
+                }
+            }
+        }
+    }
+
+    function renderBoard(containerId, boardMatrix, isPlayer) {
+        const container = document.getElementById(containerId);
+        // Clear cells but keep overlay if it's enemy board
+        const overlay = container.querySelector('.overlay-block');
+        container.innerHTML = ''; 
+        if(overlay) container.appendChild(overlay);
+
+        for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+                let cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.x = x;
+                cell.dataset.y = y;
+
+                let val = boardMatrix[y][x];
+                if (isPlayer && val === 1) cell.classList.add('ship');
+                if (val === 2) cell.classList.add('miss');
+                if (val === 3) cell.classList.add('hit');
+
+                if (!isPlayer) {
+                    cell.addEventListener('click', () => handlePlayerClick(x, y));
+                }
+                container.appendChild(cell);
+            }
+        }
+    }
+
+    function handlePlayerClick(x, y) {
+        if (!isPlayerTurn) return;
+        if (computerBoard[y][x] === 2 || computerBoard[y][x] === 3) return; // Already attacked
+        
+        targetCoords = {x, y};
+        triggerQuiz();
+    }
+
+    function triggerQuiz() {
+        if (questionPool.length === 0) {
+            // Out of questions (fallback: free firing mode)
+            document.getElementById('status-text').innerText = "Data Core Depleted. Free Firing Mode Engaged!";
+            executePlayerShot(true);
+            return;
+        }
+
+        const qData = questionPool.pop(); // Remove from pool (NO REPEATS)
+        
+        // Prepare options with indices to track correct one
+        let optionsWithIndex = qData.options.map((opt, idx) => ({ text: opt, isCorrect: idx === qData.a }));
+        shuffle(optionsWithIndex);
+
+        document.getElementById('question-text').innerText = qData.q;
+        const optsContainer = document.getElementById('options-container');
+        optsContainer.innerHTML = '';
+        document.getElementById('sys-msg').innerText = '';
+
+        optionsWithIndex.forEach(opt => {
+            let btn = document.createElement('button');
+            btn.innerText = opt.text;
+            btn.onclick = () => handleAnswer(opt.isCorrect);
+            optsContainer.appendChild(btn);
+        });
+
+        document.getElementById('quiz-modal').classList.add('active');
+    }
+
+    function handleAnswer(isCorrect) {
+        const sysMsg = document.getElementById('sys-msg');
+        // Disable buttons
+        const buttons = document.querySelectorAll('#options-container button');
+        buttons.forEach(b => b.disabled = true);
+
+        if (isCorrect) {
+            sysMsg.style.color = "#0f0";
+            sysMsg.innerText = "ACCESS GRANTED. Firing...";
+            setTimeout(() => {
+                document.getElementById('quiz-modal').classList.remove('active');
+                executePlayerShot(true);
+            }, 1000);
+        } else {
+            sysMsg.style.color = "red";
+            sysMsg.innerText = "ACCESS DENIED. Shot missed wildly!";
+            setTimeout(() => {
+                document.getElementById('quiz-modal').classList.remove('active');
+                executePlayerShot(false);
+            }, 1500);
+        }
+    }
+
+    function executePlayerShot(wasAnswerCorrect) {
+        const {x, y} = targetCoords;
+
+        if (wasAnswerCorrect) {
+            // Evaluate hit/miss exactly where they clicked
+            if (computerBoard[y][x] === 1) {
+                computerBoard[y][x] = 3; // Hit
+            } else {
+                computerBoard[y][x] = 2; // Miss
+            }
+        } else {
+            // Rule: Wrong answer = automatic miss. 
+            // We register a miss on a random empty water cell to show a "wild shot", 
+            // preserving their originally clicked cell so the game remains winnable.
+            let emptyWaters = [];
+            for(let r=0; r<GRID_SIZE; r++){
+                for(let c=0; c<GRID_SIZE; c++){
+                    if(computerBoard[r][c] === 0) emptyWaters.push({r, c});
+                }
+            }
+            if(emptyWaters.length > 0) {
+                let randomCell = emptyWaters[Math.floor(Math.random() * emptyWaters.length)];
+                computerBoard[randomCell.r][randomCell.c] = 2; // Mark miss
+            }
+        }
+
+        renderBoard('computer-board', computerBoard, false);
+        
+        if (checkWin()) return;
+
+        // Switch turns
+        isPlayerTurn = false;
+        document.getElementById('enemy-overlay').style.display = 'block';
+        document.getElementById('status-text').innerText = "Enemy calculating trajectory...";
+        
+        setTimeout(computerTurn, 1000);
+    }
+
+    function computerTurn() {
+        let validTargets = [];
+        for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+                if (playerBoard[y][x] === 0 || playerBoard[y][x] === 1) {
+                    validTargets.push({x, y});
+                }
+            }
+        }
+
+        if (validTargets.length > 0) {
+            let target = validTargets[Math.floor(Math.random() * validTargets.length)];
+            let {x, y} = target;
+
+            if (playerBoard[y][x] === 1) {
+                playerBoard[y][x] = 3; // Hit
+            } else {
+                playerBoard[y][x] = 2; // Miss
+            }
+            
+            renderBoard('player-board', playerBoard, true);
+        }
+
+        if (checkWin()) return;
+
+        isPlayerTurn = true;
+        document.getElementById('enemy-overlay').style.display = 'none';
+        document.getElementById('status-text').innerText = "Target an enemy sector to intercept data.";
+    }
+
+    function checkWin() {
+        let playerSunk = true;
+        let computerSunk = true;
+
+        for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+                if (playerBoard[y][x] === 1) playerSunk = false;
+                if (computerBoard[y][x] === 1) computerSunk = false;
+            }
+        }
+
+        if (playerSunk) endGame("MISSION FAILED. Your fleet was destroyed.");
+        if (computerSunk) endGame("MISSION ACCOMPLISHED. Enemy fleet destroyed!");
+        
+        return playerSunk || computerSunk;
+    }
+
+    function endGame(message) {
+        document.getElementById('end-text').innerText = message;
+        document.getElementById('end-modal').classList.add('active');
+        document.getElementById('enemy-overlay').style.display = 'block'; // Block further clicks
+    }
+
+    // Start
+    window.onload = initGame;
+
+</script>
+</body>
+</html>
